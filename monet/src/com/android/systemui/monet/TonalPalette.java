@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 
 public class TonalPalette {
     private final com.google.ux.material.libmonet.palettes.TonalPalette mMaterialTonalPalette;
+    private final Map<Integer, Integer> mPinnedShades;
     /**
      * @deprecated Do not use. For color system only
      */
@@ -33,11 +34,24 @@ public class TonalPalette {
     public final Map<Integer, Integer> allShadesMapped;
 
     TonalPalette(com.google.ux.material.libmonet.palettes.TonalPalette materialTonalPalette) {
-        this(materialTonalPalette, 1f, 1f);
+        this(materialTonalPalette, 1f, 1f, null);
     }
 
     TonalPalette(com.google.ux.material.libmonet.palettes.TonalPalette materialTonalPalette,
             float luminanceFactor, float chromaFactor) {
+        this(materialTonalPalette, luminanceFactor, chromaFactor, null);
+    }
+
+    TonalPalette(com.google.ux.material.libmonet.palettes.TonalPalette materialTonalPalette,
+            Map<Integer, Integer> pinnedShades) {
+        this(materialTonalPalette, 1f, 1f, pinnedShades);
+    }
+
+    TonalPalette(com.google.ux.material.libmonet.palettes.TonalPalette materialTonalPalette,
+            float luminanceFactor, float chromaFactor, Map<Integer, Integer> pinnedShades) {
+        // Assign before allShades: the constructor calls getAtTone() while initializing.
+        mPinnedShades = pinnedShades == null ? Map.of() : pinnedShades;
+
         Hct newHct = materialTonalPalette.getKeyColor();
         newHct.setChroma(newHct.getChroma() * chromaFactor);
         newHct.setTone(newHct.getTone() * luminanceFactor);
@@ -56,6 +70,10 @@ public class TonalPalette {
      * @return Int representing color at new shade / tone
      */
     public int getAtTone(float shade) {
+        Integer pinned = mPinnedShades.get((int) shade);
+        if (pinned != null) {
+            return pinned;
+        }
         return mMaterialTonalPalette.tone((int) ((1000.0f - shade) / 10f));
     }
 
@@ -66,6 +84,10 @@ public class TonalPalette {
      * @return Int representing color at new shade / tone
      */
     public int getAtTone(float shade, float luminanceFactor) {
+        Integer pinned = mPinnedShades.get((int) shade);
+        if (pinned != null) {
+            return pinned;
+        }
         int tone = (int) ((1000.0f - shade) / 10f);
         tone = Math.round((float) tone * luminanceFactor);
         if (tone > 100) tone = 100;

@@ -73,36 +73,61 @@ public class ColorScheme {
     private final TonalPalette mError;
     private final List<Hct> mProposedSeedHcts;
     private final double mContrast;
+    private final PureColorPaletteSpec mPureColorPaletteSpec;
 
     public ColorScheme(@ColorInt int seed, boolean isDark, @ThemeStyle.Type int style,
             double contrastLevel, SpecVersion specVersion, Platform platform) {
-        this(List.of(seed), isDark, style, contrastLevel, specVersion, platform);
+        this(List.of(seed), isDark, style, contrastLevel, specVersion, platform,
+                1f, 1f, false, false, null, null);
+    }
+
+    public ColorScheme(@ColorInt int seed, boolean isDark, @ThemeStyle.Type int style,
+            double contrastLevel, PureColorPaletteSpec pureColorPaletteSpec) {
+        this(List.of(seed), isDark, style, contrastLevel, SpecVersion.SPEC_2026,
+                DynamicScheme.DEFAULT_PLATFORM, 1f, 1f, false, false, null,
+                pureColorPaletteSpec);
+    }
+
+    public ColorScheme(@ColorInt int seed, boolean isDark, @ThemeStyle.Type int style,
+            double contrastLevel, SpecVersion specVersion, Platform platform,
+            PureColorPaletteSpec pureColorPaletteSpec) {
+        this(List.of(seed), isDark, style, contrastLevel, specVersion, platform,
+                1f, 1f, false, false, null, pureColorPaletteSpec);
     }
 
     public ColorScheme(@ColorInt int seed, boolean isDark, @ThemeStyle.Type int style,
             double contrastLevel, float luminanceFactor, float chromaFactor, boolean wholePalette,
             boolean tintBackground, Integer bgSeed) {
+        this(seed, isDark, style, contrastLevel, luminanceFactor, chromaFactor, wholePalette,
+                tintBackground, bgSeed, null);
+    }
+
+    public ColorScheme(@ColorInt int seed, boolean isDark, @ThemeStyle.Type int style,
+            double contrastLevel, float luminanceFactor, float chromaFactor, boolean wholePalette,
+            boolean tintBackground, Integer bgSeed, PureColorPaletteSpec pureColorPaletteSpec) {
         this(List.of(seed), isDark, style, contrastLevel, SpecVersion.SPEC_2026,
                 DynamicScheme.DEFAULT_PLATFORM, luminanceFactor, chromaFactor, wholePalette,
-                tintBackground, bgSeed);
+                tintBackground, bgSeed, pureColorPaletteSpec);
     }
 
     public ColorScheme(@NonNull @Size(min = 1) List<Integer> seeds, boolean isDark,
             @ThemeStyle.Type int style,
             double contrastLevel, SpecVersion specVersion, Platform platform) {
-        this(seeds, isDark, style, contrastLevel, specVersion, platform, 1f, 1f, false, false, null);
+        this(seeds, isDark, style, contrastLevel, specVersion, platform,
+                1f, 1f, false, false, null, null);
     }
 
     public ColorScheme(@NonNull @Size(min = 1) List<Integer> seeds, boolean isDark,
             @ThemeStyle.Type int style,
             double contrastLevel, SpecVersion specVersion, Platform platform,
             float luminanceFactor, float chromaFactor, boolean wholePalette, boolean tintBackground,
-            Integer bgSeed) {
+            Integer bgSeed, PureColorPaletteSpec pureColorPaletteSpec) {
 
         this.mSeeds = seeds;
         this.mIsDark = isDark;
         this.mStyle = style;
         this.mContrast = contrastLevel;
+        this.mPureColorPaletteSpec = pureColorPaletteSpec;
 
         mProposedSeedHcts = seeds.stream().map(Hct::fromInt).toList();
 
@@ -120,8 +145,7 @@ public class ColorScheme {
 
         mMaterialScheme = switch (style) {
             case ThemeStyle.SPRITZ -> new SchemeNeutral(seedHcts, isDark, contrastLevel,
-                    specVersion,
-                    platform);
+                    specVersion, platform);
             case ThemeStyle.TONAL_SPOT -> new SchemeTonalSpot(seedHcts, isDark, contrastLevel,
                     specVersion, platform);
             case ThemeStyle.VIBRANT -> new SchemeVibrant(seedHcts, isDark, contrastLevel,
@@ -140,7 +164,10 @@ public class ColorScheme {
                     specVersion, platform);
             case ThemeStyle.FIDELITY -> new SchemeFidelity(seedHcts, isDark, contrastLevel,
                     specVersion, platform);
-
+            case ThemeStyle.PURE_COLOR -> new SchemePureColor(
+                    pureColorPaletteSpec != null ? pureColorPaletteSpec
+                            : PureColorPaletteSpec.fromSeed(mSeeds.getFirst()),
+                    isDark, contrastLevel, specVersion, platform);
 
             // SystemUI Schemes
             case ThemeStyle.CLOCK -> new SchemeClock(seedHcts.getFirst(), isDark, contrastLevel);
@@ -162,6 +189,7 @@ public class ColorScheme {
                                     && bgProposedSeedHct.getChroma() < 5
                                     ? GOOGLE_BLUE
                                     : bg)));
+            final int adjustedBg = bgSeedHcts.getFirst().toInt();
             bgScheme = switch (style) {
                 case ThemeStyle.SPRITZ -> new SchemeNeutral(bgSeedHcts, isDark, contrastLevel,
                         specVersion, platform);
@@ -183,6 +211,12 @@ public class ColorScheme {
                         specVersion, platform);
                 case ThemeStyle.FIDELITY -> new SchemeFidelity(bgSeedHcts, isDark, contrastLevel,
                         specVersion, platform);
+                case ThemeStyle.PURE_COLOR -> new SchemePureColor(
+                        pureColorPaletteSpec != null
+                                ? pureColorPaletteSpec.withNeutralSeed(adjustedBg,
+                                        Hct.fromInt(adjustedBg).getChroma(), adjustedBg)
+                                : PureColorPaletteSpec.fromSeed(adjustedBg),
+                        isDark, contrastLevel, specVersion, platform);
                 // SystemUI Schemes
                 case ThemeStyle.CLOCK -> new SchemeClock(bgSeedHcts.getFirst(), isDark,
                         contrastLevel);
@@ -193,14 +227,38 @@ public class ColorScheme {
         }
         mBgScheme = bgScheme;
 
-        mAccent1 = new TonalPalette(mMaterialScheme.primaryPalette, luminanceFactor, chromaFactor);
+        Map<Integer, Integer> accentPins = Map.of();
+        Map<Integer, Integer> tertiaryPins = Map.of();
+        if (style == ThemeStyle.PURE_COLOR
+                && mMaterialScheme instanceof SchemePureColor pureColorScheme) {
+            PureColorPaletteSpec pureSpec = pureColorScheme.getPureColorSpec();
+            if (pureColorScheme.isColorPureHere()
+                    || pureColorScheme.pureColorAccentDerivedHere()) {
+                accentPins = Map.of(pureColorScheme.pureColorAnchorShade("primary"),
+                        pureColorScheme.pureColorAccentArgb());
+            }
+            tertiaryPins = Map.of(
+                    pureColorScheme.pureColorAnchorShade("tertiary"),
+                    pureSpec.pureColorTertiarySeedArgb);
+        }
+        Map<Integer, Integer> neutralPins = Map.of();
+        if (bgScheme instanceof SchemePureColor bgPure && bgPure.hasPinnedNeutralBackground()) {
+            neutralPins = Map.of(
+                    bgPure.pureColorAnchorShade("background"),
+                    bgPure.getPureColorSpec().pureColorNeutralAnchorArgb);
+        }
+
+        mAccent1 = new TonalPalette(mMaterialScheme.primaryPalette, luminanceFactor, chromaFactor,
+                accentPins);
         mAccent2 = new TonalPalette(mMaterialScheme.secondaryPalette,
                 wholePalette ? luminanceFactor : 1f,
                 wholePalette ? chromaFactor : 1f);
-        mAccent3 = new TonalPalette(mMaterialScheme.tertiaryPalette, luminanceFactor, chromaFactor);
+        mAccent3 = new TonalPalette(mMaterialScheme.tertiaryPalette, luminanceFactor, chromaFactor,
+                tertiaryPins);
         mNeutral1 = new TonalPalette(bgScheme.neutralPalette,
                 tintBackground ? luminanceFactor : 1f,
-                tintBackground ? chromaFactor : 1f);
+                tintBackground ? chromaFactor : 1f,
+                neutralPins);
         mNeutral2 = new TonalPalette(bgScheme.neutralVariantPalette,
                 tintBackground && wholePalette ? luminanceFactor : 1f,
                 tintBackground && wholePalette ? chromaFactor : 1f);
@@ -290,6 +348,10 @@ public class ColorScheme {
 
     public TonalPalette getError() {
         return mError;
+    }
+
+    public PureColorPaletteSpec getPureColorPaletteSpec() {
+        return mPureColorPaletteSpec;
     }
 
     @Override

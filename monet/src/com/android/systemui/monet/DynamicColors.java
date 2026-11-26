@@ -192,4 +192,29 @@ public class DynamicColors {
                 })
                 .collect(Collectors.toList());
     }
+
+    /** Roles BOALS fijados: el color sale de BoalsPaletteSpec. */
+    public static List<Pair<String, DynamicColor>> getPureColorPinnedRolesMapped() {
+        List<Pair<String, DynamicColor>> list = new ArrayList<>();
+        for (String role : Arrays.asList("primary", "secondary", "tertiary")) {
+            list.add(new Pair<>(role, pureColorRoleFor(role)));
+        }
+        // Nombres literales de shade usados por accesibilidad y apps.
+        list.add(new Pair<>("accent1_600", pureColorRoleFor("primary")));
+        list.add(new Pair<>("accent2_600", pureColorRoleFor("secondary")));
+        list.add(new Pair<>("accent3_600", pureColorRoleFor("tertiary")));
+        list.add(new Pair<>("onPrimary", pureColorRoleFor("onPrimary")));
+        // background se mapea a system_background_*; sin pin es el AOSP.
+        list.add(new Pair<>("background", pureColorRoleFor("background")));
+        return list;
+    }
+
+    private static DynamicColor pureColorRoleFor(String role) {
+        return new DynamicColor(
+                role,
+                (s) -> ((SchemePureColor) s).paletteFor(role),
+                (s) -> ((SchemePureColor) s).anchorToneFor(role),
+                /*isBackground*/ false,
+                null, null, null, null);
+    }
 }
