@@ -195,6 +195,16 @@ public class DynamicColors {
 
     /** Roles BOALS fijados: el color sale de BoalsPaletteSpec. */
     public static List<Pair<String, DynamicColor>> getPureColorPinnedRolesMapped() {
+        return getPureColorPinnedRolesMapped(false);
+    }
+
+    /**
+     * Incluye las superficies ESTAILO cuando la spec trae ancla neutra. Los
+     * roles se emiten en _light y _dark; el esquema que no tiene ESTAILO
+     * delega en MaterialDynamicColors.
+     */
+    public static List<Pair<String, DynamicColor>> getPureColorPinnedRolesMapped(
+            boolean includeUIStyleSurfaces) {
         List<Pair<String, DynamicColor>> list = new ArrayList<>();
         for (String role : Arrays.asList("primary", "secondary", "tertiary")) {
             list.add(new Pair<>(role, pureColorRoleFor(role)));
@@ -206,6 +216,11 @@ public class DynamicColors {
         list.add(new Pair<>("onPrimary", pureColorRoleFor("onPrimary")));
         // background se mapea a system_background_*; sin pin es el AOSP.
         list.add(new Pair<>("background", pureColorRoleFor("background")));
+        if (includeUIStyleSurfaces) {
+            for (String role : SchemePureColor.UI_STYLE_SURFACE_ROLES) {
+                list.add(new Pair<>(role, pureColorSurfaceRoleFor(role)));
+            }
+        }
         return list;
     }
 
@@ -215,6 +230,15 @@ public class DynamicColors {
                 (s) -> ((SchemePureColor) s).paletteFor(role),
                 (s) -> ((SchemePureColor) s).anchorToneFor(role),
                 /*isBackground*/ false,
+                null, null, null, null);
+    }
+
+    private static DynamicColor pureColorSurfaceRoleFor(String role) {
+        return new DynamicColor(
+                role,
+                (s) -> ((SchemePureColor) s).surfacePaletteFor(role),
+                (s) -> ((SchemePureColor) s).surfaceToneFor(role),
+                /*isBackground*/ true,
                 null, null, null, null);
     }
 }
