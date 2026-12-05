@@ -218,7 +218,7 @@ constructor(
             info =
                 info.copy(
                     themedBitmap =
-                        if (tempIcon is AdaptiveIconDrawable)
+                        if (tempIcon is AdaptiveIconDrawable && icon !is IconPackArtwork)
                             themeController.createThemedBitmap(
                                 tempIcon,
                                 info,
